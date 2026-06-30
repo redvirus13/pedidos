@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YÜMY - Detalle de tu pedido</title>
+<style>
+  body { font-family: -apple-system, sans-serif; max-width: 480px; margin: 0 auto; padding: 16px; background: #fafafa; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  .sub { color: #666; font-size: 13px; margin-bottom: 20px; }
+  .pedido-card { background: white; border: 1px solid #eee; border-radius: 12px; padding: 16px; }
+  .linea { font-size: 14px; padding: 8px 0; border-bottom: 1px solid #f3f3f3; }
+  .linea:last-child { border-bottom: none; }
+  .total-row { display: flex; justify-content: space-between; font-size: 17px; font-weight: 600; margin-top: 12px; padding-top: 12px; border-top: 1px solid #eee; }
+  .error { text-align: center; color: #999; padding: 40px 0; }
+  .nota { font-size: 12px; color: #999; margin-top: 16px; text-align: center; }
+</style>
+</head>
+<body>
+
+<h1>YÜMY</h1>
+<p class="sub" id="subtitulo">Cargando tu pedido...</p>
+
+<div id="contenido"></div>
+
+<script>
+const id = window.location.pathname.split('/').pop();
+
+async function cargarPedido() {
+  try {
+    const respuesta = await fetch('/api/pedidos/' + id);
+    const data = await respuesta.json();
+
+    if (!respuesta.ok) {
+      document.getElementById('subtitulo').textContent = '';
+      document.getElementById('contenido').innerHTML = '<p class="error">Este pedido no existe o ya expiró (los pedidos se conservan 24 horas).</p>';
+      return;
+    }
+
+    const fecha = new Date(data.fecha).toLocaleString('es-MX');
+    document.getElementById('subtitulo').textContent = 'Pedido #' + data.id + ' · ' + fecha;
+
+    let html = '<div class="pedido-card">';
+    data.lineas.forEach(linea => {
+      html += '<div class="linea">' + linea + '</div>';
+    });
+    html += '<div class="total-row"><span>Total</span><span>$' + data.total + '</span></div>';
+    html += '</div>';
+    html += '<p class="nota">Este link estará disponible durante 24 horas a partir del pedido.</p>';
+
+    document.getElementById('contenido').innerHTML = html;
+  } catch (err) {
+    document.getElementById('subtitulo').textContent = '';
+    document.getElementById('contenido').innerHTML = '<p class="error">No se pudo cargar el pedido.</p>';
+  }
+}
+
+cargarPedido();
+</script>
+</body>
+</html>

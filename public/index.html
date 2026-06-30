@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YÜMY - Haz tu pedido</title>
+<style>
+  body { font-family: -apple-system, sans-serif; max-width: 480px; margin: 0 auto; padding: 16px; background: #fafafa; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  .sub { color: #666; font-size: 14px; margin-bottom: 20px; }
+  .menu-botones { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+  .menu-botones button { padding: 10px 14px; border: 1px solid #ddd; border-radius: 8px; background: white; font-size: 13px; cursor: pointer; }
+  .item-card { background: white; border: 1px solid #eee; border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+  .item-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .item-header strong { font-size: 14px; }
+  .quitar { background: none; border: none; color: #c0392b; font-size: 12px; cursor: pointer; }
+  .opcion-grupo { margin-bottom: 10px; }
+  .opcion-grupo span { font-size: 12px; color: #888; display: block; margin-bottom: 4px; }
+  .radio-opciones { display: flex; gap: 6px; flex-wrap: wrap; }
+  .radio-opciones button { padding: 6px 10px; border: 1px solid #ddd; border-radius: 6px; background: white; font-size: 12px; cursor: pointer; }
+  .radio-opciones button.activo { background: #f0f0f0; border-color: #999; }
+  .check-opcion { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; }
+  .subtotal { border-top: 1px solid #eee; margin-top: 10px; padding-top: 8px; display: flex; justify-content: space-between; font-weight: 600; font-size: 14px; }
+  .resumen { background: white; border-radius: 12px; padding: 16px; margin: 20px 0; }
+  .resumen-fila { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 6px; }
+  .total-fila { font-size: 18px; font-weight: 600; }
+  .btn-enviar { width: 100%; padding: 14px; background: #25D366; color: white; border: none; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .vacio { text-align: center; color: #999; font-size: 14px; padding: 20px 0; }
+</style>
+</head>
+<body>
+
+<h1>YÜMY</h1>
+<p class="sub">Arma tu pedido y personalízalo como quieras</p>
+
+<div class="menu-botones" id="botonesMenu"></div>
+<div id="carrito"></div>
+
+<div class="resumen">
+  <div class="resumen-fila"><span>Items en el carrito</span><span id="conteo">0</span></div>
+  <div class="resumen-fila total-fila"><span>Total</span><span id="total">$0</span></div>
+</div>
+
+<button class="btn-enviar" id="btnEnviar">Enviar pedido por WhatsApp</button>
+
+<script>
+const NUMERO_WHATSAPP = '5215500000000'; // reemplaza con el número real de YÜMY
+
+const MENU = [
+  {
+    id: 'boneless', nombre: 'Pollo boneless', precioBase: 95,
+    opciones: [
+      { tipo: 'radio', label: 'Tamaño', id: 'tam', choices: [{label:'Chico',precio:0},{label:'Grande',precio:25}] },
+      { tipo: 'radio', label: 'Salsa', id: 'salsa', choices: [{label:'BBQ',precio:0},{label:'Búfalo',precio:0},{label:'Mango',precio:0},{label:'Sin salsa',precio:0}] },
+      { tipo: 'check', label: 'Sin queso', precio: 0 },
+      { tipo: 'check', label: 'Extra queso', precio: 10 },
+      { tipo: 'check', label: 'Sin catsup', precio: 0 },
+      { tipo: 'check', label: 'Extra salsa', precio: 8 }
+    ]
+  },
+  {
+    id: 'papas', nombre: 'Papas a la francesa', precioBase: 45,
+    opciones: [
+      { tipo: 'radio', label: 'Tamaño', id: 'tam', choices: [{label:'Chica',precio:0},{label:'Grande',precio:15}] },
+      { tipo: 'check', label: 'Extra queso', precio: 12 },
+      { tipo: 'check', label: 'Sin sal', precio: 0 }
+    ]
+  },
+  {
+    id: 'soda', nombre: 'Soda italiana', precioBase: 40,
+    opciones: [
+      { tipo: 'radio', label: 'Sabor', id: 'sabor', choices: [{label:'Fresa',precio:0},{label:'Mango',precio:0},{label:'Lavanda',precio:5}] },
+      { tipo: 'check', label: 'Sin hielo', precio: 0 },
+      { tipo: 'check', label: 'Extra jarabe', precio: 8 }
+    ]
+  },
+  {
+    id: 'cafe', nombre: 'Café', precioBase: 38,
+    opciones: [
+      { tipo: 'radio', label: 'Tipo', id: 'tipo', choices: [{label:'Caliente',precio:0},{label:'Frío',precio:6}] },
+      { tipo: 'check', label: 'Extra shot', precio: 15 },
+      { tipo: 'check', label: 'Leche de avena', precio: 10 }
+    ]
+  }
+];
+
+let carrito = [];
+let contadorId = 0;
+
+function crearItem(producto) {
+  const seleccion = {};
+  producto.opciones.forEach(op => {
+    if (op.tipo === 'radio') seleccion[op.id] = op.choices[0].label;
+    else if (op.tipo === 'check') seleccion[op.label] = false;
+  });
+  contadorId++;
+  return { uid: contadorId, productoId: producto.id, seleccion };
+}
+
+function calcularPrecioItem(item) {
+  const p = MENU.find(m => m.id === item.productoId);
+  let precio = p.precioBase;
+  p.opciones.forEach(op => {
+    if (op.tipo === 'radio') {
+      const elegido = op.choices.find(c => c.label === item.seleccion[op.id]);
+      if (elegido) precio += elegido.precio;
+    } else if (op.tipo === 'check' && item.seleccion[op.label]) {
+      precio += op.precio;
+    }
+  });
+  return precio;
+}
+
+function renderBotonesMenu() {
+  const cont = document.getElementById('botonesMenu');
+  cont.innerHTML = '';
+  MENU.forEach(p => {
+    const btn = document.createElement('button');
+    btn.textContent = p.nombre + ' +';
+    btn.addEventListener('click', () => {
+      carrito.unshift(crearItem(p));
+      render();
+    });
+    cont.appendChild(btn);
+  });
+}
+
+function renderCarrito() {
+  const cont = document.getElementById('carrito');
+  cont.innerHTML = '';
+
+  if (carrito.length === 0) {
+    cont.innerHTML = '<p class="vacio">Tu carrito está vacío. Agrega productos arriba.</p>';
+    return;
+  }
+
+  const total = carrito.length;
+  carrito.forEach((item, idx) => {
+    const p = MENU.find(m => m.id === item.productoId);
+    const precio = calcularPrecioItem(item);
+    const numero = total - idx;
+
+    const card = document.createElement('div');
+    card.className = 'item-card';
+
+    let html = '<div class="item-header"><strong>' + p.nombre + ' #' + numero + '</strong>';
+    html += '<button class="quitar" data-uid="' + item.uid + '">Quitar</button></div>';
+
+    p.opciones.forEach(op => {
+      if (op.tipo === 'radio') {
+        html += '<div class="opcion-grupo"><span>' + op.label + '</span><div class="radio-opciones">';
+        op.choices.forEach(c => {
+          const activo = item.seleccion[op.id] === c.label ? 'activo' : '';
+          html += '<button class="' + activo + '" data-uid="' + item.uid + '" data-grupo="' + op.id + '" data-valor="' + c.label + '">' + c.label + (c.precio ? ' +$' + c.precio : '') + '</button>';
+        });
+        html += '</div></div>';
+      } else if (op.tipo === 'check') {
+        const checked = item.seleccion[op.label] ? 'checked' : '';
+        html += '<label class="check-opcion"><span><input type="checkbox" data-uid="' + item.uid + '" data-check="' + op.label + '" ' + checked + '> ' + op.label + '</span>';
+        if (op.precio) html += '<span>+$' + op.precio + '</span>';
+        html += '</label>';
+      }
+    });
+
+    html += '<div class="subtotal"><span>Subtotal</span><span>$' + precio + '</span></div>';
+    card.innerHTML = html;
+    cont.appendChild(card);
+  });
+
+  document.querySelectorAll('.quitar').forEach(el => {
+    el.addEventListener('click', e => {
+      const uid = parseInt(e.target.dataset.uid);
+      carrito = carrito.filter(i => i.uid !== uid);
+      render();
+    });
+  });
+  document.querySelectorAll('.radio-opciones button').forEach(el => {
+    el.addEventListener('click', e => {
+      const b = e.currentTarget;
+      const item = carrito.find(i => i.uid === parseInt(b.dataset.uid));
+      item.seleccion[b.dataset.grupo] = b.dataset.valor;
+      render();
+    });
+  });
+  document.querySelectorAll('.check-opcion input').forEach(el => {
+    el.addEventListener('change', e => {
+      const item = carrito.find(i => i.uid === parseInt(e.target.dataset.uid));
+      item.seleccion[e.target.dataset.check] = e.target.checked;
+      render();
+    });
+  });
+}
+
+function actualizarResumen() {
+  let total = 0;
+  carrito.forEach(item => total += calcularPrecioItem(item));
+  document.getElementById('total').textContent = '$' + total;
+  document.getElementById('conteo').textContent = carrito.length;
+}
+
+function render() {
+  renderCarrito();
+  actualizarResumen();
+}
+
+document.getElementById('btnEnviar').addEventListener('click', async () => {
+  if (carrito.length === 0) {
+    alert('Agrega al menos un producto');
+    return;
+  }
+
+  const ordenCronologico = [...carrito].reverse();
+  let lineas = [];
+  let total = 0;
+
+  ordenCronologico.forEach((item, idx) => {
+    const p = MENU.find(m => m.id === item.productoId);
+    let detalles = [];
+    p.opciones.forEach(op => {
+      if (op.tipo === 'radio') {
+        detalles.push(item.seleccion[op.id]);
+      } else if (op.tipo === 'check' && item.seleccion[op.label]) {
+        detalles.push(op.label);
+      }
+    });
+    const precio = calcularPrecioItem(item);
+    total += precio;
+    lineas.push((idx + 1) + '. ' + p.nombre + (detalles.length ? ' (' + detalles.join(', ') + ')' : '') + ' - $' + precio);
+  });
+
+  try {
+    const respuesta = await fetch('/api/pedidos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lineas, total })
+    });
+    const data = await respuesta.json();
+
+    if (!respuesta.ok) {
+      alert('Hubo un problema guardando tu pedido. Intenta de nuevo.');
+      return;
+    }
+
+    const linkPedido = window.location.origin + data.url;
+    const mensaje = 'Hola, quiero hacer este pedido:%0A%0A' +
+      lineas.join('%0A') +
+      '%0A%0ATotal: $' + total +
+      '%0A%0AConsulta tu pedido aquí: ' + linkPedido;
+
+    window.open('https://wa.me/' + NUMERO_WHATSAPP + '?text=' + mensaje, '_blank');
+  } catch (err) {
+    alert('No se pudo conectar con el servidor. Intenta de nuevo.');
+  }
+});
+
+renderBotonesMenu();
+render();
+</script>
+</body>
+</html>
